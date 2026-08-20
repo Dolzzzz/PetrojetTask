@@ -1,0 +1,96 @@
+// Multi-Warehouse Inventory & Stock Transfer System
+// Postgres schema. All table/column names are snake_case via @map so the raw
+// SQL in migrations reads exactly like the spec.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Product {
+  id        Int      @id @default(autoincrement())
+  sku       String   @unique
+  name      String
+  unitPrice Decimal  @map("unit_price") @db.Decimal(12, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  inventory     WarehouseInventory[]
+  transferItems TransferItem[]
+
+  @@map("products")
+}
+
+model Warehouse {
+  id       Int    @id @default(autoincrement())
+  code     String @unique
+  name     String
+  location String
+
+  inventory         WarehouseInventory[]
+  outgoingTransfers StockTransfer[]      @relation("SourceWarehouse")
+  incomingTransfers StockTransfer[]      @relation("TargetWarehouse")
+
+  @@map("warehouses")
+}
+
+// Stock level of one product inside one warehouse.
+// The (warehouse_id, product_id) pair is unique, which is what makes the
+// upsert in the transfer transaction safe under concurrency.
+model WarehouseInventory {
+  id           Int @id @default(autoincrement())
+  warehouseId  Int @map("warehouse_id")
+  productId    Int @map("product_id")
+  quantity     Int @default(0)
+  reorderLevel Int @default(0) @map("reorder_level")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([warehouseId, productId])
+  @@index([productId])
+  @@map("warehouse_inventory")
+}
+
+enum TransferStatus {
+  DRAFT
+  COMPLETED
+  CANCELLED
+
+  @@map("transfer_status")
+}
+
+model StockTransfer {
+  id                Int            @id @default(autoincrement())
+  sourceWarehouseId Int            @map("source_warehouse_id")
+  targetWarehouseId Int            @map("target_warehouse_id")
+  status            TransferStatus @default(DRAFT)
+  createdAt         DateTime       @default(now()) @map("created_at")
+  completedAt       DateTime?      @map("completed_at")
+
+  sourceWarehouse Warehouse      @relation("SourceWarehouse", fields: [sourceWarehouseId], references: [id], onDelete: Restrict)
+  targetWarehouse Warehouse      @relation("TargetWarehouse", fields: [targetWarehouseId], references: [id], onDelete: Restrict)
+  items           TransferItem[]
+
+  @@index([sourceWarehouseId])
+  @@index([targetWarehouseId])
+  @@map("stock_transfers")
+}
+
+model TransferItem {
+  id         Int @id @default(autoincrement())
+  transferId Int @map("transfer_id")
+  productId  Int @map("product_id")
+  quantity   Int
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  // One line per product per transfer - stops "2x the same SKU" rows that
+  // would silently double the deduction.
+  @@unique([transferId, productId])
+  @@map("transfer_items")
+}

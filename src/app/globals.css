@@ -1,26 +1,217 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* ---------------------------------------------------------------------------
+   Design tokens
+   ---------------------------------------------------------------------------
+   One palette, three states: the bare :root block is light; the media query
+   covers viewers left on "system"; the [data-theme] block lets the in-app
+   toggle win in both directions. Every colour is defined in the light block
+   first, so nothing has its only definition inside a conditional.
+--------------------------------------------------------------------------- */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  --bg: #f3f6f6;
+  --surface: #ffffff;
+  --surface-2: #eaeff0;
+  --border: #dde5e6;
+  --border-strong: #c3d0d2;
+
+  --text: #0b1113;
+  --muted: #5d6c71;
+  --faint: #8a979c;
+
+  --accent: #0a6a68;
+  --accent-hover: #085553;
+  --accent-soft: #d5eeec;
+  --on-accent: #ffffff;
+
+  --ok: #0c6b47;
+  --ok-soft: #d7f0e4;
+  --warn: #9a5300;
+  --warn-soft: #fceeda;
+  --danger: #b3261e;
+  --danger-soft: #fce4e2;
+
+  --grid: rgba(11, 17, 19, 0.055);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    --bg: #080c0d;
+    --surface: #111819;
+    --surface-2: #172021;
+    --border: #222e30;
+    --border-strong: #354447;
+
+    --text: #e7eef0;
+    --muted: #8c9ba0;
+    --faint: #66757a;
+
+    --accent: #2fbdb4;
+    --accent-hover: #4ad3ca;
+    --accent-soft: #0d2f2e;
+    --on-accent: #041a19;
+
+    --ok: #4ecf9a;
+    --ok-soft: #0c2a20;
+    --warn: #f0b45e;
+    --warn-soft: #2e2113;
+    --danger: #f28b82;
+    --danger-soft: #2f1614;
+
+    --grid: rgba(231, 238, 240, 0.05);
   }
 }
 
+:root[data-theme="dark"] {
+  --bg: #080c0d;
+  --surface: #111819;
+  --surface-2: #172021;
+  --border: #222e30;
+  --border-strong: #354447;
+
+  --text: #e7eef0;
+  --muted: #8c9ba0;
+  --faint: #66757a;
+
+  --accent: #2fbdb4;
+  --accent-hover: #4ad3ca;
+  --accent-soft: #0d2f2e;
+  --on-accent: #041a19;
+
+  --ok: #4ecf9a;
+  --ok-soft: #0c2a20;
+  --warn: #f0b45e;
+  --warn-soft: #2e2113;
+  --danger: #f28b82;
+  --danger-soft: #2f1614;
+
+  --grid: rgba(231, 238, 240, 0.05);
+}
+
+/* NOTE: plain `@theme`, deliberately not `@theme inline`.
+   `inline` bakes the resolved literal colour into each utility at build time,
+   which freezes `bg-accent` and friends to whichever theme was resolved first
+   and breaks the runtime light/dark swap. Without it Tailwind emits
+   `--color-accent: var(--accent)` and the utilities keep the indirection, so
+   flipping the tokens on :root re-themes the whole page live. */
+@theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", "SF Mono",
+    Consolas, monospace;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ---------------------------------------------------------------------------
+   Base
+--------------------------------------------------------------------------- */
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg);
+  /* Faint engineering dot-grid. Cards sit opaque on top, so it only shows
+     through the gutters - enough to give the page a drafting-paper feel. */
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--grid) 1px,
+    transparent 0
+  );
+  background-size: 22px 22px;
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Small primitives reused across pages
+--------------------------------------------------------------------------- */
+
+/* Applied for a single frame while the theme flips.
+   Elements carrying `transition-colors` otherwise get stuck on their previous
+   colour: when a property changes only because a custom property underneath it
+   changed, the browser does not reliably start the transition, and the stale
+   value keeps painting. Killing transitions across the swap avoids that, and
+   an instant flip reads better than cross-fading every colour on the page. */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Section eyebrow: tiny, letter-spaced, uppercase. */
+.eyebrow {
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+/* Amber gutter stripe on a low-stock table row. Painted as an inset shadow
+   because borders on <tr> are unreliable under border-collapse. */
+.row-flag > td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+/* Theme-toggle icons. Both are always present in the markup and CSS decides
+   which one shows, so server and client render identical HTML and there is
+   nothing for hydration to disagree about. */
+.icon-sun {
+  display: none;
+}
+.icon-moon {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .icon-sun {
+    display: block;
+  }
+  :root:not([data-theme="light"]) .icon-moon {
+    display: none;
+  }
+}
+
+:root[data-theme="dark"] .icon-sun {
+  display: block;
+}
+:root[data-theme="dark"] .icon-moon {
+  display: none;
+}
+:root[data-theme="light"] .icon-sun {
+  display: none;
+}
+:root[data-theme="light"] .icon-moon {
+  display: block;
 }
